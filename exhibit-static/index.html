@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Incident Room — Static Replay</title>
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1><span>Incident</span> Room <span class="tag">STATIC REPLAY</span></h1>
+      <div class="sub">Offline deterministic replay of five synthetic incident scenarios. Zero network, zero AI calls, zero real infrastructure actions.</div>
+    </div>
+    <div id="pill">ALL SYSTEMS GREEN</div>
+  </header>
+
+  <div class="exhibit-bar" id="exhibit-bar">
+    <span class="exhibit-pill">STATIC EXHIBIT</span>
+    <span><b>Source base:</b> <span class="commit-ref">c6eeebd0de8d495c323cb20c18488fb2dece0c53</span></span>
+    <span><b>Current mode:</b> Recorded deterministic outcomes &amp; mocked investigators (browser-only)</span>
+    <span><b>Policy:</b> 85-point hand-weighted threshold, not calibrated accuracy</span>
+  </div>
+
+  <div class="layout">
+    <div class="left">
+      <div id="map"></div>
+
+      <div class="stats">
+        <div class="stat"><b id="s-users">110</b><small>synthetic users</small></div>
+        <div class="stat"><b id="s-visits">0</b><small>recorded visits, 60s window</small></div>
+        <div class="stat"><b id="s-failures">0</b><small>recorded failures, 60s window</small></div>
+      </div>
+
+      <div class="panel">
+        <h2>Policy threshold boundaries (49/50 &amp; 84/85)</h2>
+        <div class="sub">Exact outputs from <code>src/policy.ts#scoreEvidence</code>. Click any case to inspect the evidence breakdown.</div>
+        <div class="boundary-grid" id="boundary-grid"></div>
+        <div id="boundary-detail"></div>
+      </div>
+
+      <div class="panel">
+        <h2>Provenance: prior local DO vs. current static replay</h2>
+        <div class="provenance-grid">
+          <div class="prov-box">
+            <span class="prov-tag prior">PRIOR EXERCISED RUNTIME</span>
+            <strong>Local Durable Object (c6eeebd)</strong>
+            Previously exercised via <code>wrangler dev --local</code>: World Durable Object, CrowdMind detector, Probe replay, Evidence policy, and Approval gate with local deterministic investigator mocks.
+          </div>
+          <div class="prov-box">
+            <span class="prov-tag current">CURRENT STATIC REPLAY</span>
+            <strong>Browser-only deterministic exhibit</strong>
+            Serves recorded deterministic outcomes generated from <code>src/policy.ts</code>, <code>src/local-agents.ts</code>, and <code>src/scenarios.ts</code>. No Durable Object, no Worker runtime, no live traffic, and no external APIs run here.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="right">
+      <div class="panel">
+        <div class="row">
+          <button id="play" class="danger">Replay scenario</button>
+          <button id="reset">Reset</button>
+        </div>
+        <select id="scenario" aria-label="Synthetic scenario"></select>
+        <p class="hint">Loads a recorded synthetic outage and replays the detection, investigation, scoring, and approval gate locally in your browser.</p>
+        <p class="scenario-note" id="scenario-note"></p>
+      </div>
+
+      <div class="panel">
+        <h2>Incident room</h2>
+        <div id="headline"></div>
+        <div id="timeline"></div>
+        <div id="verdict"></div>
+      </div>
+
+      <div class="panel">
+        <h2>Deploy log (synthetic)</h2>
+        <div id="deploys"></div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <span>Honest limitations: synthetic traffic only, mocked investigators (no LLM), hand-weighted 85-pt heuristic (not calibrated accuracy), simulated rollback &amp; probe.</span>
+    <span>No network requests &middot; No secrets &middot; No real actions</span>
+  </footer>
+</main>
+
+<script src="./replay-data.js"></script>
+<script src="./app.js"></script>
+</body>
+</html>
