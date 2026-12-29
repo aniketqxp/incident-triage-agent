@@ -1,0 +1,357 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  ROLLBACK_AT,
+  REVIEW_AT,
+  THRESHOLD_DISCLOSURE,
+  describeSignature,
+  detectSignature,
+  extractCodeNamed,
+  scoreEvidence,
+  validateApproval,
+  nextEliminationState
+} from '../src/policy.ts';
+import type { Incident } from '../src/policy.ts';
+import {
+  localTrafficAgent,
+  localDeployAgent,
+  localCodeAgent,
+  localCoordinator,
+  localReviewerAgent
+} from '../src/local-agents.ts';
+import type { Breakdown } from '../src/agents.ts';
+import { BASELINE_DEPLOYS, DECOYS, SCENARIOS } from '../src/scenarios.ts';
+import type { Deploy } from '../src/scenarios.ts';
+
+const NOW = 1_760_000_000_000;
+
+function makeDeploy(version: string, minutesAgo: number, author: string, summary: string, diff: string): Deploy {
+  return { version, ts: NOW - minutesAgo * 60_000, author, summary, diff };
+}
+
+function makeIncident(overrides: Partial<Incident> = {}): Incident {
+  return {
+    id: 1,
+    opened_ts: NOW,
+    status: 'awaiting_approval',
+    headline: '/checkout · Toronto — 502 Bad Gateway',
+    signature: { city: 'Toronto', route: '/checkout' },
+    error: '502 Bad Gateway',
+    messages: [],
+    pending: [],
+    reproduced: true,
+    suspect_version: 'v43',
+    tier: 'rollback',
+    candidates: ['v42', 'v43'],
+    ...overrides
+  };
+}
+
+describe('Evidence scoring & hand-weighted threshold boundaries', () => {
+  const suspect = makeDeploy('v43', 1, 'priya', 'Payments routing', 'pay-gw-pool-c');
+
+  it('exposes explicit disclosure that the 85-point threshold is not calibrated accuracy', () => {
+    assert.equal(ROLLBACK_AT, 0.85);
+    assert.equal(REVIEW_AT, 0.5);
+    assert.match(THRESHOLD_DISCLOSURE, /hand-weighted/i);
+    assert.match(THRESHOLD_DISCLOSURE, /not calibrated/i);
+  });
+
+  it('scores full strong evidence at 100/100 (rollback tier)', () => {
+    const res = scoreEvidence({
+      reproduced: true,
+      signature: { city: 'Toronto', route: '/checkout' },
+      reporters: 10,
+      firstFailureTs: NOW,
+      suspect,
+      codeNamed: ['v43'],
+      own: 2,
+      rival: 0
+    });
+    assert.equal(res.confidence, 1);
+    assert.equal(res.percent, 100);
+    assert.equal(res.tier, 'rollback');
+  });
+
+  it('enforces exact 84 vs 85 rollback boundary', () => {
+    // 10 (probe) + 10 (isolated) + 10 (reporters>=8) + 15 (recent) + 20 (codeOnly) + 15 (own=yes) + 0 = 80
+    // With reporters=8 and rival>0 but own>rival (8 pts) => 10+10+10+15+20+15+8 = 88 -> rollback
+    const at88 = scoreEvidence({
+      reproduced: true,
+      signature: { route: '/checkout' },
+      reporters: 8,
+      firstFailureTs: NOW,
+      suspect,
+      codeNamed: ['v43'],
+      own: 2,
+      rival: 1
+    });
+    assert.equal(at88.percent, 88);
+    assert.equal(at88.tier, 'rollback');
+
+    // Reporters=4 (5 pts) => 10+10+5+15+20+15+8 = 83 -> review (below 85)
+    const at83 = scoreEvidence({
+      reproduced: true,
+      signature: { route: '/checkout' },
+      reporters: 4,
+      firstFailureTs: NOW,
+      suspect,
+      codeNamed: ['v43'],
+      own: 2,
+      rival: 1
+    });
+    assert.equal(at83.percent, 83);
+    assert.equal(at83.tier, 'review');
+
+    // Reporters=5 (Math.round(10*5/8)=6 pts) => 10+10+6+15+20+15+8 = 84 -> STILL review
+    const at84 = scoreEvidence({
+      reproduced: true,
+      signature: { route: '/checkout' },
+      reporters: 5,
+      firstFailureTs: NOW,
+      suspect,
+      codeNamed: ['v43'],
+      own: 2,
+      rival: 1
+    });
+    assert.equal(at84.percent, 84);
+    assert.equal(at84.tier, 'review');
+
+    // Exact 85: no probe (0) + isolated (10) + reporters=8 (10) + recent (15) + codeOnly (20) + own=yes (15) + rival=0 (20) = 90
+    // With reporters=4 (5 pts): 0 + 10 + 5 + 15 + 20 + 15 + 20 = 85 -> rollback (inclusive!)
+    const at85 = scoreEvidence({
+      reproduced: false,
+      signature: { route: '/checkout' },
+      reporters: 4,
+      firstFailureTs: NOW,
+      suspect,
+      codeNamed: ['v43'],
+      own: 2,
+      rival: 0
+    });
+    assert.equal(at85.percent, 85);
+    assert.equal(at85.tier, 'rollback');
+  });
+
+  it('enforces exact 49 vs 50 review/escalate boundary', () => {
+    // 10 (probe) + 10 (isolated) + 10 (reporters=8) + 15 (recent) + 0 (code) + 0 (own=0) + 0 = 45 -> escalate
+    const at45 = scoreEvidence({
+      reproduced: true,
+      signature: { route: '/checkout' },
+      reporters: 8,
+      firstFailureTs: NOW,
+      suspect,
+      codeNamed: [],
+      own: 0,
+      rival: 0
+    });
+    assert.equal(at45.percent, 45);
+    assert.equal(at45.tier, 'escalate');
+
+    // 10 + 10 + 6 (reporters=5) + 15 + 8 (codeAmong) + 0 + 0 = 49 -> escalate
+    const at49 = scoreEvidence({
+      reproduced: true,
+      signature: { route: '/checkout' },
+      reporters: 5,
+      firstFailureTs: NOW,
+      suspect,
+      codeNamed: ['v42', 'v43'],
+      own: 0,
+      rival: 1
+    });
+    assert.equal(at49.percent, 49);
+    assert.equal(at49.tier, 'escalate');
+
+    // 10 + 10 + 7? Use reporters=8 (10): 0 + 10 + 10 + 15 + 8 + 0 + 0 = 43; add own=1 (8) -> 51 -> review
+    // Exact 50: probe (10) + isolated (0) + reporters=4 (5) + recent (15) + codeOnly (20) + own=0 + rival=0 = 50 -> review
+    const at50 = scoreEvidence({
+      reproduced: true,
+      signature: {},
+      reporters: 4,
+      firstFailureTs: NOW,
+      suspect,
+      codeNamed: ['v43'],
+      own: 0,
+      rival: 0
+    });
+    assert.equal(at50.percent, 50);
+    assert.equal(at50.tier, 'review');
+  });
+
+  it('always escalates when there is no suspect deploy', () => {
+    const res = scoreEvidence({
+      reproduced: true,
+      signature: { city: 'Sydney' },
+      reporters: 12,
+      firstFailureTs: NOW,
+      suspect: undefined,
+      codeNamed: [],
+      own: -1,
+      rival: 0
+    });
+    assert.equal(res.percent, 30);
+    assert.equal(res.tier, 'escalate');
+  });
+
+  it('never rewards an unavailable reviewer rating (own=0, rival=2)', () => {
+    const res = scoreEvidence({
+      reproduced: true,
+      signature: { route: '/search' },
+      reporters: 8,
+      firstFailureTs: NOW,
+      suspect,
+      codeNamed: ['v43'],
+      own: 0,
+      rival: 2
+    });
+    assert.equal(res.percent, 65);
+    assert.equal(res.tier, 'review');
+    const ownRow = res.evidence.find((e) => e.label.includes("suspect's diff explains"))!;
+    const rivalRow = res.evidence.find((e) => e.label.includes('another recent deploy'))!;
+    assert.equal(ownRow.points, 0);
+    assert.equal(rivalRow.points, 0);
+  });
+
+  it('ignores non-live or duplicate version mentions in Code agent text', () => {
+    assert.deepEqual(extractCodeNamed('v43 broke it, maybe v43 or old v40 or ghost v99', ['v42', 'v43']), ['v43']);
+  });
+});
+
+describe('Approval gate boundaries & elimination policy', () => {
+  const deploys: Deploy[] = [
+    makeDeploy('v42', 1, 'theo', 'Checkout summary', 'diff'),
+    makeDeploy('v43', 0.5, 'noor', 'Checkout tax', 'diff')
+  ];
+
+  it('refuses approval when no incident or not awaiting_approval', () => {
+    assert.equal(validateApproval(null, deploys, 'v43').ok, false);
+    assert.equal(validateApproval(makeIncident({ status: 'investigating' }), deploys, 'v43').ok, false);
+    assert.equal(validateApproval(makeIncident({ status: 'resolved' }), deploys, 'v43').ok, false);
+  });
+
+  it('refuses approval in escalate tier even if a live version is supplied', () => {
+    const inc = makeIncident({ tier: 'escalate', suspect_version: undefined });
+    assert.equal(validateApproval(inc, deploys, 'v43').ok, false);
+  });
+
+  it('refuses approval for a non-suspect deploy in rollback tier', () => {
+    const inc = makeIncident({ tier: 'rollback', suspect_version: 'v43' });
+    assert.equal(validateApproval(inc, deploys, 'v42').ok, false);
+    assert.equal(validateApproval(inc, deploys, null).ok, true);
+  });
+
+  it('refuses approval for an already rolled-back deploy', () => {
+    const rolled: Deploy[] = deploys.map((d) => (d.version === 'v43' ? { ...d, rolled_back: true } : d));
+    const inc = makeIncident({ tier: 'rollback', suspect_version: 'v43' });
+    assert.equal(validateApproval(inc, rolled, 'v43').ok, false);
+  });
+
+  it('allows any live candidate in review tier and eliminates properly on wrong rollback', () => {
+    const inc = makeIncident({ tier: 'review', suspect_version: 'v43', candidates: ['v42', 'v43'] });
+    const pickOther = validateApproval(inc, deploys, 'v42');
+    assert.equal(pickOther.ok, true);
+
+    const afterFirst = deploys.map((d) => (d.version === 'v42' ? { ...d, rolled_back: true } : d));
+    const step1 = nextEliminationState(inc, afterFirst, 'v42');
+    assert.equal(step1.nextSuspect, 'v43');
+    assert.equal(step1.nextTier, 'rollback');
+
+    const afterBoth = afterFirst.map((d) => (d.version === 'v43' ? { ...d, rolled_back: true } : d));
+    const step2 = nextEliminationState(inc, afterBoth, 'v43');
+    assert.equal(step2.nextSuspect, undefined);
+    assert.equal(step2.nextTier, 'escalate');
+  });
+});
+
+describe('Synthetic scenario detection & local deterministic investigator pipeline', () => {
+  function runScenario(index: number) {
+    const scenario = SCENARIOS[index];
+    const baseline = BASELINE_DEPLOYS.map((d, i) => makeDeploy(`v${40 + i}`, d.minutesAgo, d.author, d.summary, d.diff));
+    const pair = scenario.deploy
+      ? [
+          { ...scenario.deploy, bad: true },
+          { ...(scenario.decoy ?? DECOYS[0]), bad: false }
+        ]
+      : DECOYS.slice(0, 2).map((d) => ({ ...d, bad: false }));
+    const shipped = pair.map((p, i) => makeDeploy(`v${42 + i}`, (2 - i) * 0.1, p.author, p.summary, p.diff));
+    const deploys = [...baseline, ...shipped];
+
+    const signature = scenario.match;
+    const pattern = `${describeSignature(signature)}. Error: ${scenario.error}`;
+    const b: Breakdown = {
+      windowSeconds: 60,
+      totalVisits: 120,
+      totalFailures: 14,
+      reporters: 10,
+      firstFailureTs: NOW,
+      byCity: signature.city
+        ? [{ value: signature.city, visits: 20, failures: 14 }, { value: 'London', visits: 100, failures: 0 }]
+        : [{ value: 'London', visits: 40, failures: 5 }, { value: 'Toronto', visits: 40, failures: 5 }, { value: 'Tokyo', visits: 40, failures: 4 }],
+      byBrowser: signature.browser
+        ? [{ value: signature.browser, visits: 24, failures: 14 }, { value: 'Chrome', visits: 96, failures: 0 }]
+        : [{ value: 'Chrome', visits: 60, failures: 7 }, { value: 'Safari', visits: 60, failures: 7 }],
+      byRoute: signature.route
+        ? [{ value: signature.route, visits: 30, failures: 14 }, { value: '/home', visits: 90, failures: 0 }]
+        : [{ value: '/home', visits: 40, failures: 5 }, { value: '/search', visits: 40, failures: 5 }, { value: '/login', visits: 40, failures: 4 }],
+      errors: [{ error: scenario.error, count: 14 }]
+    };
+
+    const detected = detectSignature(b);
+    const traffic = localTrafficAgent(b);
+    const deploy = localDeployAgent(deploys, b);
+    const code = localCodeAgent(deploys, pattern);
+    const verdict = localCoordinator(deploys, pattern, { Traffic: traffic.text, Deploy: deploy.text, Code: code.text });
+    const live = deploys.filter((d) => !d.rolled_back);
+    const codeNamed = extractCodeNamed(code.text, live.map((d) => d.version));
+    const suspect = live.find((d) => d.version === verdict.suspect_version);
+    const recent = live.filter((d) => d.ts >= b.firstFailureTs - 10 * 60_000);
+    const rank = { yes: 2, partly: 1, no: 0 };
+    let own = -1;
+    let rival = 0;
+    if (suspect) {
+      const reviews = recent.map((d) => ({ version: d.version, ...localReviewerAgent(d, pattern) }));
+      for (const r of reviews) {
+        if (r.version === suspect.version) own = rank[r.verdict];
+        else rival = Math.max(rival, rank[r.verdict]);
+      }
+      if (own < 0) own = 0;
+    }
+    const scored = scoreEvidence({
+      reproduced: true,
+      signature: detected,
+      reporters: b.reporters,
+      firstFailureTs: b.firstFailureTs,
+      suspect,
+      codeNamed,
+      own,
+      rival
+    });
+    return { detected, verdict, scored, suspect, deploys };
+  }
+
+  it('reaches rollback tier (>=85) for clear bad-deploy scenarios 0, 1, and 2', () => {
+    for (const idx of [0, 1, 2]) {
+      const res = runScenario(idx);
+      assert.deepEqual(res.detected, SCENARIOS[idx].match);
+      assert.equal(res.suspect?.version, 'v42');
+      assert.equal(res.scored.tier, 'rollback');
+      assert.ok(res.scored.percent >= 85, `Expected scenario ${idx} >= 85, got ${res.scored.percent}`);
+    }
+  });
+
+  it('refuses one-click rollback on ambiguous scenario 3 (review tier)', () => {
+    const res = runScenario(3);
+    assert.deepEqual(res.detected, { route: '/checkout' });
+    assert.equal(res.scored.tier, 'review');
+    assert.ok(res.scored.percent < 85 && res.scored.percent >= 50, `Unexpected review score: ${res.scored.percent}`);
+  });
+
+  it('refuses rollback entirely on non-deploy scenario 4 (escalate tier)', () => {
+    const res = runScenario(4);
+    assert.deepEqual(res.detected, { city: 'Sydney' });
+    assert.equal(res.verdict.suspect_version, 'none');
+    assert.equal(res.scored.tier, 'escalate');
+    assert.ok(res.scored.percent < 50);
+  });
+});

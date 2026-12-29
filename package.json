@@ -1,0 +1,17 @@
+{
+  "name": "incident-triage-agent",
+  "version": "1.0.0",
+  "description": "AI incident triage agent on Cloudflare Workers: alerts in, severity + likely cause + next steps out, with a live dashboard.",
+  "main": "src/index.ts",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test tests/policy.test.ts"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20260908.1",
+    "typescript": "^5.7.3",
+    "wrangler": "^4.130.0"
+  }
+}
