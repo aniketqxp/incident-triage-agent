@@ -91,10 +91,31 @@ export function detectSignature(b: Breakdown): Signature {
   return signature;
 }
 
-/** Extract unique live deploy version tags (e.g. v42) cited by the Code agent. */
+/** Extract unique live deploy version tags (e.g. v42) attributed by the Code agent,
+ *  ignoring versions explicitly ruled out or negated in their local clause. */
 export function extractCodeNamed(codeFindingText: string, liveVersions: string[]): string[] {
   const liveSet = new Set(liveVersions);
-  return [...new Set(codeFindingText.match(/v\d+/g) ?? [])].filter((v) => liveSet.has(v));
+  const found = new Set<string>();
+  const re = /\bv\d+\b/g;
+  const beforeNeg = /\b(?:ruled\s+out|rule\s+out|exclud(?:e|ed|ing)|exonerat(?:e|ed|ing)|not\s+(?:caused\s+by|from|due\s+to)|unrelated\s+to|cannot\s+blame)\s+(?:the\s+)?(?:deploy\s+)?$/i;
+  const afterNeg = /^\s+(?:is|was|are|were|does|did|can(?:not|'t)?)\s+(?:not|n't|unrelated)\b/i;
+
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(codeFindingText)) !== null) {
+    const version = match[0];
+    if (!liveSet.has(version)) continue;
+
+    // Inspect only the local clause around the mention so contrastive phrasing
+    // like "No diff explains it, though v42 and v43 touch /checkout" still works.
+    const prefix = codeFindingText.slice(Math.max(0, match.index - 48), match.index);
+    const clauseBefore = prefix.split(/[,;:.!?]|\b(?:though|although|however|but)\b/i).pop() ?? prefix;
+    const suffix = codeFindingText.slice(match.index + version.length, match.index + version.length + 36);
+    const clauseAfter = suffix.split(/[,;:.!?]|\b(?:though|although|however|but)\b/i)[0] ?? suffix;
+
+    if (beforeNeg.test(clauseBefore) || afterNeg.test(clauseAfter)) continue;
+    found.add(version);
+  }
+  return [...found];
 }
 
 export interface ScoreInput {
@@ -131,12 +152,14 @@ export function scoreEvidence(input: ScoreInput): ScoreResult {
   const codeOnly = !!suspect && codeNamed.length === 1 && codeNamed[0] === suspect.version;
   const codeAmong = !!suspect && codeNamed.includes(suspect.version);
 
+  const safeReporters = Number.isFinite(reporters) ? Math.min(1, Math.max(0, reporters) / 8) : 0;
+
   const evidence: Evidence[] = [
     { label: 'Probe reproduced the failure', points: reproduced ? 10 : 0, max: 10 },
     { label: 'Failure isolated to a route, city or browser', points: isolated ? 10 : 0, max: 10 },
     {
-      label: `Independent user reports (${reporters})`,
-      points: Math.round(10 * Math.min(1, Math.max(0, reporters) / 8)),
+      label: `Independent user reports (${Number.isFinite(reporters) ? reporters : 'invalid'})`,
+      points: Math.round(10 * safeReporters),
       max: 10
     },
     { label: 'Suspect deployed just before failures began', points: recent ? 15 : 0, max: 15 },
@@ -171,9 +194,14 @@ export function scoreEvidence(input: ScoreInput): ScoreResult {
 
   const totalPoints = evidence.reduce((sum, e) => sum + e.points, 0);
   const confidence = totalPoints / 100;
-  const percent = Math.round(confidence * 100);
-  const tier: Tier = !suspect || confidence < REVIEW_AT ? 'escalate' : confidence < ROLLBACK_AT ? 'review' : 'rollback';
-  return { evidence, confidence, percent, tier };
+  const percent = Number.isFinite(confidence) ? Math.round(confidence * 100) : 0;
+  const tier: Tier =
+    !suspect || !Number.isFinite(confidence) || confidence < REVIEW_AT
+      ? 'escalate'
+      : confidence < ROLLBACK_AT
+        ? 'review'
+        : 'rollback';
+  return { evidence, confidence: Number.isFinite(confidence) ? confidence : 0, percent, tier };
 }
 
 export type ApprovalCheck =
@@ -188,6 +216,9 @@ export function validateApproval(
 ): ApprovalCheck {
   if (!incident || incident.status !== 'awaiting_approval' || incident.tier === 'escalate') {
     return { ok: false, error: 'No rollback is awaiting approval.' };
+  }
+  if (incident.confidence !== undefined && !Number.isFinite(incident.confidence)) {
+    return { ok: false, error: 'Incident confidence is invalid; rollback refused.' };
   }
   const allowed =
     incident.tier === 'review' ? (incident.candidates ?? []) : [incident.suspect_version];

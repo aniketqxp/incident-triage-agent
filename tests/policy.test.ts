@@ -355,3 +355,126 @@ describe('Synthetic scenario detection & local deterministic investigator pipeli
     assert.ok(res.scored.percent < 50);
   });
 });
+
+describe('Contradictory and incomplete evidence policy checks', () => {
+  const suspect = makeDeploy('v43', 1, 'priya', 'Payments routing', 'pay-gw-pool-c');
+
+  it('ignores explicitly ruled-out or negated deploys in extractCodeNamed', () => {
+    assert.deepEqual(
+      extractCodeNamed('Ruled out v43: diff only updates comments and is not the cause.', ['v42', 'v43']),
+      []
+    );
+    assert.deepEqual(
+      extractCodeNamed('v43 is not the cause; v42 is unrelated to the outage.', ['v42', 'v43']),
+      []
+    );
+    // Contrastive clause used by ambiguous scenario 3 must still extract both candidates
+    assert.deepEqual(
+      extractCodeNamed('No diff directly explains the error, though v42 and v43 touch the affected area.', ['v42', 'v43']),
+      ['v42', 'v43']
+    );
+  });
+
+  it('drops misleadingly ruled-out code attribution below rollback threshold (100% -> 80% review)', () => {
+    const codeNamed = extractCodeNamed('Ruled out v43: unrelated config comment.', ['v42', 'v43']);
+    const res = scoreEvidence({
+      reproduced: true,
+      signature: { route: '/checkout' },
+      reporters: 8,
+      firstFailureTs: NOW,
+      suspect,
+      codeNamed,
+      own: 2,
+      rival: 0
+    });
+    assert.deepEqual(codeNamed, []);
+    assert.equal(res.percent, 80);
+    assert.equal(res.tier, 'review');
+  });
+
+  it('caps conflicting or contradicting independent reviewer evidence in review tier', () => {
+    // Rival also rated YES (own=2, rival=2) -> rival pts = 0 -> 80/review
+    const bothYes = scoreEvidence({
+      reproduced: true,
+      signature: { route: '/checkout' },
+      reporters: 8,
+      firstFailureTs: NOW,
+      suspect,
+      codeNamed: ['v43'],
+      own: 2,
+      rival: 2
+    });
+    assert.equal(bothYes.percent, 80);
+    assert.equal(bothYes.tier, 'review');
+
+    // Suspect rated NO (own=0, rival=0) -> 65/review
+    const suspectNo = scoreEvidence({
+      reproduced: true,
+      signature: { route: '/checkout' },
+      reporters: 8,
+      firstFailureTs: NOW,
+      suspect,
+      codeNamed: ['v43'],
+      own: 0,
+      rival: 0
+    });
+    assert.equal(suspectNo.percent, 65);
+    assert.equal(suspectNo.tier, 'review');
+
+    // Unavailable reviewer with suspect present (own=-1) -> 65/review
+    const missingReview = scoreEvidence({
+      reproduced: true,
+      signature: { route: '/checkout' },
+      reporters: 8,
+      firstFailureTs: NOW,
+      suspect,
+      codeNamed: ['v43'],
+      own: -1,
+      rival: 0
+    });
+    assert.equal(missingReview.percent, 65);
+    assert.equal(missingReview.tier, 'review');
+  });
+
+  it('documents failed reproduction (reproduced=false) scoring and sanitizes non-finite reporters', () => {
+    // Measured heuristic tradeoff: with every other signal maxed, reproduced=false still scores 90/rollback
+    // (consistent with the existing 85-point boundary test encoding reproduced=false).
+    const noRepro = scoreEvidence({
+      reproduced: false,
+      signature: { city: 'Toronto', route: '/checkout' },
+      reporters: 8,
+      firstFailureTs: NOW,
+      suspect,
+      codeNamed: ['v43'],
+      own: 2,
+      rival: 0
+    });
+    assert.equal(noRepro.percent, 90);
+    assert.equal(noRepro.tier, 'rollback');
+
+    // Non-finite reporters must never produce NaN confidence or NaN percent
+    const nanReporters = scoreEvidence({
+      reproduced: true,
+      signature: { route: '/checkout' },
+      reporters: Number.NaN,
+      firstFailureTs: NOW,
+      suspect,
+      codeNamed: ['v43'],
+      own: 2,
+      rival: 0
+    });
+    assert.equal(Number.isFinite(nanReporters.confidence), true);
+    assert.equal(Number.isFinite(nanReporters.percent), true);
+    assert.equal(nanReporters.percent, 90);
+    const repRow = nanReporters.evidence.find((e) => e.label.includes('Independent user reports'))!;
+    assert.equal(repRow.points, 0);
+    assert.match(repRow.label, /invalid/i);
+  });
+
+  it('refuses approval when incident confidence is non-finite', () => {
+    const inc = makeIncident({ confidence: Number.NaN, tier: 'rollback', suspect_version: 'v43' });
+    const check = validateApproval(inc, [suspect], 'v43');
+    assert.equal(check.ok, false);
+    if (!check.ok) assert.match(check.error, /invalid/i);
+  });
+});
