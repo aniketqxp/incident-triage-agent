@@ -597,12 +597,13 @@ export class World extends DurableObject<Env> {
     incident.confidence = scored.confidence;
     incident.evidence = scored.evidence;
     incident.tier = scored.tier;
+    incident.rollback_ineligible_reason = scored.ineligibleReason;
     incident.candidates = candidates;
     incident.status = 'awaiting_approval';
     this.say(
       incident,
       'Policy',
-      formatPolicySummary(scored.tier, scored.percent, suspect?.version, candidates),
+      formatPolicySummary(scored.tier, scored.percent, suspect?.version, candidates, scored.ineligibleReason),
       undefined,
       'exercised'
     );

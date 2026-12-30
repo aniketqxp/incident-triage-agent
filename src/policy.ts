@@ -56,6 +56,8 @@ export interface Incident {
   tier?: Tier;
   /** Recent deploys a human may choose between in the review tier. */
   candidates?: string[];
+  /** Present when rollback is barred due to failed reproduction or malformed critical evidence. */
+  rollback_ineligible_reason?: string;
 }
 
 export function describeSignature(signature: Signature): string {
@@ -136,6 +138,38 @@ export interface ScoreResult {
   confidence: number;
   percent: number;
   tier: Tier;
+  rollbackEligible: boolean;
+  ineligibleReason?: string;
+}
+
+function rollbackIneligibilityReason(
+  input: ScoreInput
+): { malformed: boolean; reason: string } | undefined {
+  if (!Number.isFinite(input.reporters)) {
+    return {
+      malformed: true,
+      reason: 'Malformed critical evidence: reporter count is not finite.'
+    };
+  }
+  if (!Number.isFinite(input.firstFailureTs)) {
+    return {
+      malformed: true,
+      reason: 'Malformed critical evidence: first failure timestamp is not finite.'
+    };
+  }
+  if (input.suspect && !Number.isFinite(input.suspect.ts)) {
+    return {
+      malformed: true,
+      reason: 'Malformed critical evidence: suspect deploy timestamp is not finite.'
+    };
+  }
+  if (!input.reproduced) {
+    return {
+      malformed: false,
+      reason: 'Probe did not reproduce the failure; rollback is ineligible.'
+    };
+  }
+  return undefined;
 }
 
 /**
@@ -194,14 +228,31 @@ export function scoreEvidence(input: ScoreInput): ScoreResult {
 
   const totalPoints = evidence.reduce((sum, e) => sum + e.points, 0);
   const confidence = totalPoints / 100;
+  const safeConfidence = Number.isFinite(confidence) ? confidence : 0;
   const percent = Number.isFinite(confidence) ? Math.round(confidence * 100) : 0;
-  const tier: Tier =
+  const rawTier: Tier =
     !suspect || !Number.isFinite(confidence) || confidence < REVIEW_AT
       ? 'escalate'
       : confidence < ROLLBACK_AT
         ? 'review'
         : 'rollback';
-  return { evidence, confidence: Number.isFinite(confidence) ? confidence : 0, percent, tier };
+
+  const guard = rollbackIneligibilityReason(input);
+  const tier: Tier = guard?.malformed
+    ? 'escalate'
+    : guard && rawTier === 'rollback'
+      ? 'review'
+      : rawTier;
+  const rollbackEligible = !guard && rawTier === 'rollback';
+
+  return {
+    evidence,
+    confidence: safeConfidence,
+    percent,
+    tier,
+    rollbackEligible,
+    ...(guard ? { ineligibleReason: guard.reason } : {})
+  };
 }
 
 export type ApprovalCheck =
@@ -219,6 +270,12 @@ export function validateApproval(
   }
   if (incident.confidence !== undefined && !Number.isFinite(incident.confidence)) {
     return { ok: false, error: 'Incident confidence is invalid; rollback refused.' };
+  }
+  if (incident.rollback_ineligible_reason) {
+    return { ok: false, error: `Rollback ineligible: ${incident.rollback_ineligible_reason}` };
+  }
+  if (incident.reproduced === false) {
+    return { ok: false, error: 'Rollback ineligible: probe did not reproduce the failure.' };
   }
   const allowed =
     incident.tier === 'review' ? (incident.candidates ?? []) : [incident.suspect_version];
@@ -250,12 +307,19 @@ export function nextEliminationState(
   return { nextSuspect, nextTier, message };
 }
 
-export function formatPolicySummary(tier: Tier, percent: number, suspectVersion?: string, candidates: string[] = []): string {
+export function formatPolicySummary(
+  tier: Tier,
+  percent: number,
+  suspectVersion?: string,
+  candidates: string[] = [],
+  ineligibleReason?: string
+): string {
+  const reasonSuffix = ineligibleReason ? ` Guard: ${ineligibleReason}` : '';
   if (tier === 'rollback') {
     return `Confidence ${percent}% (hand-weighted, not calibrated). High enough for a one-click simulated rollback of ${suspectVersion}, pending human approval.`;
   }
   if (tier === 'review') {
-    return `Confidence ${percent}% (hand-weighted, not calibrated). Refusing one-click rollback: a human should choose between ${candidates.join(' and ')}, or page the on-call.`;
+    return `Confidence ${percent}% (hand-weighted, not calibrated). Refusing one-click rollback: a human should choose between ${candidates.join(' and ')}, or page the on-call.${reasonSuffix}`;
   }
-  return `Confidence ${percent}% (hand-weighted, not calibrated). Refusing rollback due to insufficient evidence: page the on-call engineer.`;
+  return `Confidence ${percent}% (hand-weighted, not calibrated). Refusing rollback due to insufficient evidence: page the on-call engineer.${reasonSuffix}`;
 }

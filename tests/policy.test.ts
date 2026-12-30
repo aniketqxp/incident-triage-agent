@@ -118,11 +118,10 @@ describe('Evidence scoring & hand-weighted threshold boundaries', () => {
     assert.equal(at84.percent, 84);
     assert.equal(at84.tier, 'review');
 
-    // Exact 85: no probe (0) + isolated (10) + reporters=8 (10) + recent (15) + codeOnly (20) + own=yes (15) + rival=0 (20) = 90
-    // With reporters=4 (5 pts): 0 + 10 + 5 + 15 + 20 + 15 + 20 = 85 -> rollback (inclusive!)
+    // Exact 85 with valid reproduction: probe (10) + isolated (0) + reporters=4 (5) + recent (15) + codeOnly (20) + own=yes (15) + rival=0 (20) = 85 -> rollback (inclusive!)
     const at85 = scoreEvidence({
-      reproduced: false,
-      signature: { route: '/checkout' },
+      reproduced: true,
+      signature: {},
       reporters: 4,
       firstFailureTs: NOW,
       suspect,
@@ -132,6 +131,23 @@ describe('Evidence scoring & hand-weighted threshold boundaries', () => {
     });
     assert.equal(at85.percent, 85);
     assert.equal(at85.tier, 'rollback');
+    assert.equal(at85.rollbackEligible, true);
+
+    // Same 85 score when probe did NOT reproduce is kept visible at 85% but downgraded to review by the eligibility guard.
+    const at85NoRepro = scoreEvidence({
+      reproduced: false,
+      signature: { route: '/checkout' },
+      reporters: 4,
+      firstFailureTs: NOW,
+      suspect,
+      codeNamed: ['v43'],
+      own: 2,
+      rival: 0
+    });
+    assert.equal(at85NoRepro.percent, 85);
+    assert.equal(at85NoRepro.tier, 'review');
+    assert.equal(at85NoRepro.rollbackEligible, false);
+    assert.match(at85NoRepro.ineligibleReason ?? '', /did not reproduce/i);
   });
 
   it('enforces exact 49 vs 50 review/escalate boundary', () => {
@@ -436,9 +452,8 @@ describe('Contradictory and incomplete evidence policy checks', () => {
     assert.equal(missingReview.tier, 'review');
   });
 
-  it('documents failed reproduction (reproduced=false) scoring and sanitizes non-finite reporters', () => {
-    // Measured heuristic tradeoff: with every other signal maxed, reproduced=false still scores 90/rollback
-    // (consistent with the existing 85-point boundary test encoding reproduced=false).
+  it('bars rollback on failed reproduction and malformed critical evidence while keeping finite score visible', () => {
+    // Failed reproduction with every other signal maxed: score remains 90%, tier downgraded to review
     const noRepro = scoreEvidence({
       reproduced: false,
       signature: { city: 'Toronto', route: '/checkout' },
@@ -450,9 +465,11 @@ describe('Contradictory and incomplete evidence policy checks', () => {
       rival: 0
     });
     assert.equal(noRepro.percent, 90);
-    assert.equal(noRepro.tier, 'rollback');
+    assert.equal(noRepro.tier, 'review');
+    assert.equal(noRepro.rollbackEligible, false);
+    assert.match(noRepro.ineligibleReason ?? '', /did not reproduce/i);
 
-    // Non-finite reporters must never produce NaN confidence or NaN percent
+    // Non-finite reporters: finite 90% score preserved (0/10 invalid), tier escalated
     const nanReporters = scoreEvidence({
       reproduced: true,
       signature: { route: '/checkout' },
@@ -464,17 +481,69 @@ describe('Contradictory and incomplete evidence policy checks', () => {
       rival: 0
     });
     assert.equal(Number.isFinite(nanReporters.confidence), true);
-    assert.equal(Number.isFinite(nanReporters.percent), true);
     assert.equal(nanReporters.percent, 90);
+    assert.equal(nanReporters.tier, 'escalate');
+    assert.equal(nanReporters.rollbackEligible, false);
+    assert.match(nanReporters.ineligibleReason ?? '', /reporter count/i);
     const repRow = nanReporters.evidence.find((e) => e.label.includes('Independent user reports'))!;
     assert.equal(repRow.points, 0);
     assert.match(repRow.label, /invalid/i);
+
+    // Non-finite firstFailureTs: finite 85% score preserved (0/15 timing), tier escalated
+    const nanFirstFailure = scoreEvidence({
+      reproduced: true,
+      signature: { route: '/checkout' },
+      reporters: 8,
+      firstFailureTs: Number.NaN,
+      suspect,
+      codeNamed: ['v43'],
+      own: 2,
+      rival: 0
+    });
+    assert.equal(nanFirstFailure.percent, 85);
+    assert.equal(nanFirstFailure.tier, 'escalate');
+    assert.equal(nanFirstFailure.rollbackEligible, false);
+    assert.match(nanFirstFailure.ineligibleReason ?? '', /first failure timestamp/i);
+
+    // Non-finite suspect.ts: finite 85% score preserved (0/15 timing), tier escalated
+    const badSuspect = { ...suspect, ts: Number.NaN };
+    const nanSuspectTs = scoreEvidence({
+      reproduced: true,
+      signature: { route: '/checkout' },
+      reporters: 8,
+      firstFailureTs: NOW,
+      suspect: badSuspect,
+      codeNamed: ['v43'],
+      own: 2,
+      rival: 0
+    });
+    assert.equal(nanSuspectTs.percent, 85);
+    assert.equal(nanSuspectTs.tier, 'escalate');
+    assert.equal(nanSuspectTs.rollbackEligible, false);
+    assert.match(nanSuspectTs.ineligibleReason ?? '', /suspect deploy timestamp/i);
   });
 
-  it('refuses approval when incident confidence is non-finite', () => {
-    const inc = makeIncident({ confidence: Number.NaN, tier: 'rollback', suspect_version: 'v43' });
-    const check = validateApproval(inc, [suspect], 'v43');
-    assert.equal(check.ok, false);
-    if (!check.ok) assert.match(check.error, /invalid/i);
+  it('refuses approval override when confidence is non-finite, reproduction failed, or eligibility guard fired', () => {
+    const nanInc = makeIncident({ confidence: Number.NaN, tier: 'rollback', suspect_version: 'v43' });
+    const nanCheck = validateApproval(nanInc, [suspect], 'v43');
+    assert.equal(nanCheck.ok, false);
+    if (!nanCheck.ok) assert.match(nanCheck.error, /invalid/i);
+
+    const noReproInc = makeIncident({ reproduced: false, confidence: 0.9, tier: 'rollback', suspect_version: 'v43' });
+    const noReproCheck = validateApproval(noReproInc, [suspect], 'v43');
+    assert.equal(noReproCheck.ok, false);
+    if (!noReproCheck.ok) assert.match(noReproCheck.error, /did not reproduce/i);
+
+    const guardedInc = makeIncident({
+      reproduced: true,
+      confidence: 0.9,
+      tier: 'review',
+      suspect_version: 'v43',
+      candidates: ['v43'],
+      rollback_ineligible_reason: 'Malformed critical evidence: reporter count is not finite.'
+    });
+    const guardedCheck = validateApproval(guardedInc, [suspect], 'v43');
+    assert.equal(guardedCheck.ok, false);
+    if (!guardedCheck.ok) assert.match(guardedCheck.error, /reporter count/i);
   });
 });
