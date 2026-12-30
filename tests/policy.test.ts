@@ -547,3 +547,36 @@ describe('Contradictory and incomplete evidence policy checks', () => {
     if (!guardedCheck.ok) assert.match(guardedCheck.error, /reporter count/i);
   });
 });
+
+describe('Negative reporter count is invalid critical evidence', () => {
+  const suspect = makeDeploy('v43', 1, 'priya', 'Payments routing', 'pay-gw-pool-c');
+  const base = {
+    reproduced: true,
+    signature: { route: '/checkout' },
+    firstFailureTs: NOW,
+    suspect,
+    codeNamed: ['v43'],
+    own: 2,
+    rival: 0
+  };
+
+  it('fails closed: escalates, is not rollback eligible, and cannot be approved', () => {
+    for (const reporters of [-1, -5]) {
+      const res = scoreEvidence({ ...base, reporters });
+      assert.equal(res.tier, 'escalate');
+      assert.equal(res.rollbackEligible, false);
+      assert.match(res.ineligibleReason ?? '', /reporter count is negative/);
+      const incident = makeIncident({
+        tier: res.tier,
+        confidence: res.confidence,
+        rollback_ineligible_reason: res.ineligibleReason
+      });
+      assert.equal(validateApproval(incident, [suspect], 'v43').ok, false);
+    }
+  });
+
+  it('keeps zero and positive reporter counts eligible', () => {
+    assert.equal(scoreEvidence({ ...base, reporters: 0 }).tier, 'rollback');
+    assert.equal(scoreEvidence({ ...base, reporters: 8 }).percent, 100);
+  });
+});

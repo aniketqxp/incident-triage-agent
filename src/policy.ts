@@ -151,6 +151,12 @@ function rollbackIneligibilityReason(
       reason: 'Malformed critical evidence: reporter count is not finite.'
     };
   }
+  if (input.reporters < 0) {
+    return {
+      malformed: true,
+      reason: 'Malformed critical evidence: reporter count is negative.'
+    };
+  }
   if (!Number.isFinite(input.firstFailureTs)) {
     return {
       malformed: true,
@@ -186,13 +192,14 @@ export function scoreEvidence(input: ScoreInput): ScoreResult {
   const codeOnly = !!suspect && codeNamed.length === 1 && codeNamed[0] === suspect.version;
   const codeAmong = !!suspect && codeNamed.includes(suspect.version);
 
-  const safeReporters = Number.isFinite(reporters) ? Math.min(1, Math.max(0, reporters) / 8) : 0;
+  const validReporters = Number.isFinite(reporters) && reporters >= 0;
+  const safeReporters = validReporters ? Math.min(1, reporters / 8) : 0;
 
   const evidence: Evidence[] = [
     { label: 'Probe reproduced the failure', points: reproduced ? 10 : 0, max: 10 },
     { label: 'Failure isolated to a route, city or browser', points: isolated ? 10 : 0, max: 10 },
     {
-      label: `Independent user reports (${Number.isFinite(reporters) ? reporters : 'invalid'})`,
+      label: `Independent user reports (${validReporters ? reporters : 'invalid'})`,
       points: Math.round(10 * safeReporters),
       max: 10
     },
@@ -316,10 +323,10 @@ export function formatPolicySummary(
 ): string {
   const reasonSuffix = ineligibleReason ? ` Guard: ${ineligibleReason}` : '';
   if (tier === 'rollback') {
-    return `Confidence ${percent}% (hand-weighted, not calibrated). High enough for a one-click simulated rollback of ${suspectVersion}, pending human approval.`;
+    return `Policy score ${percent}/100 (hand-weighted, not calibrated). High enough for a one-click simulated rollback of ${suspectVersion}, pending human approval.`;
   }
   if (tier === 'review') {
-    return `Confidence ${percent}% (hand-weighted, not calibrated). Refusing one-click rollback: a human should choose between ${candidates.join(' and ')}, or page the on-call.${reasonSuffix}`;
+    return `Policy score ${percent}/100 (hand-weighted, not calibrated). Refusing one-click rollback: a human should choose between ${candidates.join(' and ')}, or page the on-call.${reasonSuffix}`;
   }
-  return `Confidence ${percent}% (hand-weighted, not calibrated). Refusing rollback due to insufficient evidence: page the on-call engineer.${reasonSuffix}`;
+  return `Policy score ${percent}/100 (hand-weighted, not calibrated). Refusing rollback due to insufficient evidence: page the on-call engineer.${reasonSuffix}`;
 }
