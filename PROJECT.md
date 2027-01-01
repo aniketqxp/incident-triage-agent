@@ -9,8 +9,8 @@ Takes in alerts and answers with how bad it is, the likely cause and what to do 
 
 ## Where things live
 
-- Current version: the private repo `aniketqxp/incident-triage-agent`. Every task starts from it and ends in it.
-- Old unsorted changes: branches named `leftovers/<date>` in the private repo. Lines of work that never joined: `before-<date>/*`.
+- Current version: this public repo. Every task starts from it, and finished work goes straight into it.
+- Old unsorted changes: kept privately by the owner, not in this repo.
 - Data: No stored data.
 
 ## Decisions
