@@ -1,0 +1,189 @@
+{
+  "manifestVersion": "1.0.0",
+  "exhibit": "incident-triage-static-replay",
+  "baseCommit": "ce8af69a8e524869c98ef3e556dc8d261f134ee7",
+  "baseCommitRef": "ce8af69",
+  "mode": "static-replay",
+  "hostingReady": true,
+  "previewEntry": "exhibit-final/index.html",
+  "constraints": {
+    "originalRuntimeUnchanged": true,
+    "codeReviewerUnchanged": true,
+    "externalNetworkRequests": 0,
+    "externalAI": false,
+    "secretsIncluded": false,
+    "newDependencies": 0,
+    "realSystemActions": false,
+    "policyBypass": false,
+    "deployedOrPushed": false
+  },
+  "provenance": {
+    "priorExercisedRuntime": {
+      "commit": "c6eeebd0de8d495c323cb20c18488fb2dece0c53",
+      "label": "Prior exercised local Durable Object",
+      "description": "The prior exhibit README reports a local Durable Object exercise at c6eeebd; that historical run was not repeated for this static package."
+    },
+    "currentStaticReplay": {
+      "label": "Current static replay (browser-only)",
+      "description": "Recorded deterministic outcomes produced from src/policy.ts, src/local-agents.ts, and src/scenarios.ts. No Worker runtime, no Durable Object, no network calls, no external AI, no real system actions."
+    }
+  },
+  "thresholds": {
+    "rollbackAt": 0.85,
+    "reviewAt": 0.5,
+    "probeAttempts": 5,
+    "windowSeconds": 60,
+    "disclosure": "85-point threshold is hand-weighted policy, not calibrated accuracy."
+  },
+  "boundaries": [
+    {
+      "label": "49 pts -> escalate (refuse rollback)",
+      "percent": 49,
+      "tier": "escalate"
+    },
+    {
+      "label": "50 pts -> review (human choice)",
+      "percent": 50,
+      "tier": "review"
+    },
+    {
+      "label": "84 pts -> review (refuse one-click)",
+      "percent": 84,
+      "tier": "review"
+    },
+    {
+      "label": "85 pts -> review (failed reproduction guard)",
+      "percent": 85,
+      "tier": "review"
+    },
+    {
+      "label": "85 pts -> rollback (reproduced and eligible)",
+      "percent": 85,
+      "tier": "rollback"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": 0,
+      "title": "Toronto /checkout — 502 Bad Gateway",
+      "scorePercent": 98,
+      "tier": "rollback",
+      "suspectVersion": "v42",
+      "approvalGatePermitted": true,
+      "approvalGateMessage": "Permitted for candidate v42",
+      "reporters": 6,
+      "failures": 12,
+      "visits": 120
+    },
+    {
+      "id": 1,
+      "title": "Safari /login — ERR_TOO_MANY_REDIRECTS",
+      "scorePercent": 100,
+      "tier": "rollback",
+      "suspectVersion": "v42",
+      "approvalGatePermitted": true,
+      "approvalGateMessage": "Permitted for candidate v42",
+      "reporters": 10,
+      "failures": 14,
+      "visits": 120
+    },
+    {
+      "id": 2,
+      "title": "/search — 500 index_not_found_exception",
+      "scorePercent": 100,
+      "tier": "rollback",
+      "suspectVersion": "v42",
+      "approvalGatePermitted": true,
+      "approvalGateMessage": "Permitted for candidate v42",
+      "reporters": 10,
+      "failures": 14,
+      "visits": 120
+    },
+    {
+      "id": 3,
+      "title": "/checkout — 500 Internal Server Error (ambiguous)",
+      "scorePercent": 61,
+      "tier": "review",
+      "suspectVersion": "v43",
+      "approvalGatePermitted": true,
+      "approvalGateMessage": "Permitted for candidate v43",
+      "reporters": 10,
+      "failures": 14,
+      "visits": 120
+    },
+    {
+      "id": 4,
+      "title": "Sydney — 523 Origin Unreachable (no bad deploy)",
+      "scorePercent": 26,
+      "tier": "escalate",
+      "suspectVersion": null,
+      "approvalGatePermitted": false,
+      "approvalGateMessage": "No rollback is awaiting approval.",
+      "reporters": 5,
+      "failures": 11,
+      "visits": 120
+    }
+  ],
+  "files": [
+    {
+      "file": "index.html",
+      "bytes": 4205,
+      "sha256": "863293065b0de5d5deff5768dccf47609a16f766a3b9c177a189e423b3b3de3e"
+    },
+    {
+      "file": "styles.css",
+      "bytes": 9242,
+      "sha256": "c4a03b5f2e76affdff8f9e0d646cb7e695f88414ba7d4b97a256118f44cd06d7"
+    },
+    {
+      "file": "app.js",
+      "bytes": 22204,
+      "sha256": "87851dc708970bfe574da9876c5e368ca9a5fbb0c9505bf5e5aac69246849c68"
+    },
+    {
+      "file": "replay-data.js",
+      "bytes": 61978,
+      "sha256": "384876f97f1c7f8ad47838061da74ff8ccacf8868e99eec647edf7646b7136bd"
+    },
+    {
+      "file": "build-replay.mjs",
+      "bytes": 17845,
+      "sha256": "058e3385edf1a928957be38f93c2bc61ff7e8eb66041ee70797bb0ad3b789f04"
+    },
+    {
+      "file": "generate-manifest.mjs",
+      "bytes": 2459,
+      "sha256": "54771f96c69f7411dc3a51b56a09bc5bed16902dd1b05ae1c3801b177def6873"
+    },
+    {
+      "file": "replay.test.mjs",
+      "bytes": 9326,
+      "sha256": "9721a7ff99da1af439ea099b243506c80d0bc3aeba26b17d59a68e3924a4a6f9"
+    },
+    {
+      "file": "README.md",
+      "bytes": 5524,
+      "sha256": "bb6d12c3198a5b44adb70868dcc76c85e7df5f2a8c7e7b04d39dff91227639af"
+    },
+    {
+      "file": "RELEASE.md",
+      "bytes": 4177,
+      "sha256": "90696bcd007223f1c69537d7c9ddaca749bf939e5f587a367600c057dc1d2ea5"
+    },
+    {
+      "file": "browser-check.mjs",
+      "bytes": 5678,
+      "sha256": "5e2fb972588b4e22799aa8542fdae400cea826feeb5492e98a7dbe12f5a8095f"
+    },
+    {
+      "file": "desktop.png",
+      "bytes": 252894,
+      "sha256": "985279a60a8e799e16e86b1e2295eb522ec719527fdc17f6d7abc2b17aee2918"
+    },
+    {
+      "file": "mobile.png",
+      "bytes": 218043,
+      "sha256": "ec943b2f0f5cd5383dacd56d1fdbf0bf28851bedc952202313643e4b99f16214"
+    }
+  ]
+}
