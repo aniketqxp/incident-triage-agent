@@ -22,7 +22,7 @@ import {
 import { SCENARIOS } from '../src/scenarios.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const BASE_COMMIT = 'ce8af69a8e524869c98ef3e556dc8d261f134ee7';
+const BASE_COMMIT = 'd136786f2274dd56e11da7f5d8f8a9dc7a541c07';
 
 function loadReplayData() {
   const src = fs.readFileSync(path.join(__dirname, 'replay-data.js'), 'utf8');
@@ -38,13 +38,20 @@ function loadManifest() {
 describe('Static replay provenance & schema', () => {
   const data = loadReplayData();
 
-  it('pins exact base commit and distinguishes prior DO from current static replay', () => {
+  it('pins exact base commit, source input hashes, and distinguishes prior DO from current static replay', () => {
     assert.equal(data.generatedFromCommit, BASE_COMMIT);
     assert.equal(data.mode, 'static-replay');
     assert.match(data.provenance.priorExercisedRuntime.label, /Durable Object/i);
     assert.match(data.provenance.currentStaticReplay.label, /static replay/i);
     assert.equal(data.users.length, 110);
     assert.equal(data.scenarios.length, SCENARIOS.length);
+    assert.equal(data.sourceFiles.length, 3);
+    for (const entry of data.sourceFiles) {
+      const buf = fs.readFileSync(path.resolve(__dirname, '..', entry.file));
+      const hash = createHash('sha256').update(buf).digest('hex');
+      assert.equal(buf.length, entry.bytes, `Source byte mismatch for ${entry.file}`);
+      assert.equal(hash, entry.sha256, `Source SHA-256 mismatch for ${entry.file}`);
+    }
   });
 
   it('preserves threshold disclosure (hand-weighted, not calibrated)', () => {
@@ -204,5 +211,19 @@ describe('Policy guard fixtures', () => {
     assert.deepEqual(Array.from(fixtures[5].codeNamed), ['v43']);
     assert.equal(fixtures[5].evidence[4].points, 0);
     assert.equal(fixtures[5].approval.ok, true);
+  });
+
+  it('validateApproval refuses missing/unknown tier, missing reproduced, and out-of-range confidence', () => {
+    const s0 = loadReplayData().scenarios[0];
+    const base = { ...s0.incident };
+    assert.equal(validateApproval({ ...base, tier: undefined }, s0.deploys, 'v42').ok, false);
+    assert.equal(validateApproval({ ...base, tier: 'invalid' }, s0.deploys, 'v42').ok, false);
+    assert.equal(validateApproval({ ...base, status: undefined }, s0.deploys, 'v42').ok, false);
+    assert.equal(validateApproval({ ...base, reproduced: undefined }, s0.deploys, 'v42').ok, false);
+    assert.equal(validateApproval({ ...base, confidence: -0.1 }, s0.deploys, 'v42').ok, false);
+    assert.equal(validateApproval({ ...base, confidence: 1.1 }, s0.deploys, 'v42').ok, false);
+    assert.equal(validateApproval({ ...base, confidence: Number.NaN }, s0.deploys, 'v42').ok, false);
+    // Elimination flow clears confidence to undefined for the next candidate.
+    assert.equal(validateApproval({ ...base, confidence: undefined }, s0.deploys, 'v42').ok, true);
   });
 });

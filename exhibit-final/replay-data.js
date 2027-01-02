@@ -2,7 +2,25 @@
 // Explicitly labeled recorded deterministic outcomes for browser-only static replay.
 window.INCIDENT_REPLAY_DATA = {
   "schemaVersion": "1.0.0",
-  "generatedFromCommit": "ce8af69a8e524869c98ef3e556dc8d261f134ee7",
+  "generatedFromCommit": "d136786f2274dd56e11da7f5d8f8a9dc7a541c07",
+  "priorPolicyCommit": "f9ae4dde89545db25ba014d14ec34b0da5f74a83",
+  "sourceFiles": [
+    {
+      "file": "src/policy.ts",
+      "bytes": 12837,
+      "sha256": "cbb0933d9655988d48bd2266ac4e2afe1792c8dc3069ef1cf6c28d92039d7ce9"
+    },
+    {
+      "file": "src/local-agents.ts",
+      "bytes": 7831,
+      "sha256": "bd6c2912c670035b53df71903b52f21413d83e2bcf4cd20029054987e1567de2"
+    },
+    {
+      "file": "src/scenarios.ts",
+      "bytes": 6306,
+      "sha256": "7d158ba744400468ad5e9afb09f271ded892b77531341e1cb7782509b3e192c0"
+    }
+  ],
   "mode": "static-replay",
   "anchorTs": 1798585200000,
   "thresholds": {

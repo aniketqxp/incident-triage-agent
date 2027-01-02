@@ -580,3 +580,36 @@ describe('Negative reporter count is invalid critical evidence', () => {
     assert.equal(scoreEvidence({ ...base, reporters: 8 }).percent, 100);
   });
 });
+
+describe('validateApproval fail-closed guards for missing or invalid fields', () => {
+  const suspect = makeDeploy('v43', 1, 'priya', 'Payments routing', 'pay-gw-pool-c');
+
+  it('refuses approval when tier or status is missing or unknown', () => {
+    const missingTier = makeIncident({ tier: undefined });
+    assert.equal(validateApproval(missingTier, [suspect], 'v43').ok, false);
+
+    const badTier = makeIncident({ tier: 'unknown' as Incident['tier'] });
+    assert.equal(validateApproval(badTier, [suspect], 'v43').ok, false);
+
+    const missingStatus = makeIncident({ status: undefined as unknown as Incident['status'] });
+    assert.equal(validateApproval(missingStatus, [suspect], 'v43').ok, false);
+  });
+
+  it('refuses approval when reproduced is missing or not true', () => {
+    const missingRepro = makeIncident({ reproduced: undefined as unknown as boolean });
+    const check = validateApproval(missingRepro, [suspect], 'v43');
+    assert.equal(check.ok, false);
+    if (!check.ok) assert.match(check.error, /did not reproduce/i);
+  });
+
+  it('refuses non-finite or out-of-range confidence while allowing undefined for elimination', () => {
+    for (const badConf of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, -0.1, 1.01]) {
+      const inc = makeIncident({ confidence: badConf });
+      const check = validateApproval(inc, [suspect], 'v43');
+      assert.equal(check.ok, false, `Expected confidence=${badConf} to be refused`);
+      if (!check.ok) assert.match(check.error, /invalid/i);
+    }
+    // Elimination flow intentionally clears confidence to undefined before next suspect approval.
+    assert.equal(validateApproval(makeIncident({ confidence: undefined }), [suspect], 'v43').ok, true);
+  });
+});

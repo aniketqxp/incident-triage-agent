@@ -56,12 +56,21 @@
 
   // Exact mirror of src/policy.ts#validateApproval
   function validateApproval(incident, deploys, chosen) {
-    if (!incident || incident.status !== 'awaiting_approval' || incident.tier === 'escalate') {
+    if (
+      !incident ||
+      incident.status !== 'awaiting_approval' ||
+      (incident.tier !== 'rollback' && incident.tier !== 'review')
+    ) {
       return { ok: false, error: 'No rollback is awaiting approval.' };
     }
-    if (incident.confidence !== undefined && !Number.isFinite(incident.confidence)) return { ok: false, error: 'Incident confidence is invalid; rollback refused.' };
+    if (
+      incident.confidence !== undefined &&
+      (!Number.isFinite(incident.confidence) || incident.confidence < 0 || incident.confidence > 1)
+    ) {
+      return { ok: false, error: 'Incident confidence is invalid; rollback refused.' };
+    }
     if (incident.rollback_ineligible_reason) return { ok: false, error: 'Rollback ineligible: ' + incident.rollback_ineligible_reason };
-    if (incident.reproduced === false) return { ok: false, error: 'Rollback ineligible: probe did not reproduce the failure.' };
+    if (incident.reproduced !== true) return { ok: false, error: 'Rollback ineligible: probe did not reproduce the failure.' };
     var allowed = incident.tier === 'review' ? (incident.candidates ?? []) : [incident.suspect_version];
     var version = chosen ?? incident.suspect_version;
     if (!version) {

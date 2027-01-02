@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const BASE_COMMIT = 'ce8af69a8e524869c98ef3e556dc8d261f134ee7';
+const BASE_COMMIT = 'd136786f2274dd56e11da7f5d8f8a9dc7a541c07';
 
 const replaySrc = fs.readFileSync(path.join(__dirname, 'replay-data.js'), 'utf8');
 const sandbox = { window: {} };
@@ -42,7 +42,9 @@ const manifest = {
   manifestVersion: '1.0.0',
   exhibit: 'incident-triage-static-replay',
   baseCommit: BASE_COMMIT,
-  baseCommitRef: 'ce8af69',
+  baseCommitRef: 'd136786',
+  priorPolicyCommit: data.priorPolicyCommit,
+  sourceFiles: data.sourceFiles,
   mode: 'static-replay',
   hostingReady: true,
   previewEntry: 'exhibit-final/index.html',
