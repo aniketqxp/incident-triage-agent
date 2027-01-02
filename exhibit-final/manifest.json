@@ -25,7 +25,8 @@
   "hostingReady": true,
   "previewEntry": "exhibit-final/index.html",
   "constraints": {
-    "originalRuntimeUnchanged": true,
+    "originalRuntimeUnchanged": false,
+    "sourcePolicyHardened": true,
     "codeReviewerUnchanged": true,
     "externalNetworkRequests": 0,
     "externalAI": false,
@@ -170,13 +171,13 @@
     },
     {
       "file": "generate-manifest.mjs",
-      "bytes": 2539,
-      "sha256": "51a440e50b2a23fa244ad2e85dfc0ec4cee4c68b0cbb4aeb6d1b285a7eadaf2f"
+      "bytes": 2573,
+      "sha256": "fbe5432a207c98b8d8e50219e3a38aeaf1893875bce6079ab5ec598097e99bb8"
     },
     {
       "file": "replay.test.mjs",
-      "bytes": 11126,
-      "sha256": "c03cc8d877063ba188127dc439637871249f3d1e804e57432c315408ddb09846"
+      "bytes": 11261,
+      "sha256": "dd4b182a8b38316f8fba6cd408228c6d5bf0481e9352a5b80f502a1904b6a13d"
     },
     {
       "file": "README.md",

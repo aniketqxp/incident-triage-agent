@@ -174,8 +174,10 @@ describe('Static bundle hygiene & exact local manifest integrity', () => {
   it('manifest SHA-256 hashes and byte counts match every file on disk', () => {
     const manifest = loadManifest();
     assert.equal(manifest.baseCommit, BASE_COMMIT);
-    assert.equal(manifest.constraints.originalRuntimeUnchanged, true);
+    assert.equal(manifest.constraints.originalRuntimeUnchanged, false);
+    assert.equal(manifest.constraints.sourcePolicyHardened, true);
     assert.equal(manifest.constraints.codeReviewerUnchanged, true);
+    assert.equal(manifest.constraints.realSystemActions, false);
     assert.equal(manifest.constraints.externalNetworkRequests, 0);
     assert.equal(manifest.constraints.newDependencies, 0);
     assert.equal(manifest.constraints.deployedOrPushed, false);

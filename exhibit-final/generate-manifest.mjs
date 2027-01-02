@@ -49,7 +49,8 @@ const manifest = {
   hostingReady: true,
   previewEntry: 'exhibit-final/index.html',
   constraints: {
-    originalRuntimeUnchanged: true,
+    originalRuntimeUnchanged: false,
+    sourcePolicyHardened: true,
     codeReviewerUnchanged: true,
     externalNetworkRequests: 0,
     externalAI: false,
