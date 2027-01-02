@@ -8,7 +8,7 @@ A Cloudflare Workers + Durable Objects incident triage demo that ingests **synth
 
 ![Recorded static replay desktop view showing Scenario 0 (Toronto /checkout 502 Bad Gateway) at 98/100 rollback tier, inline SVG map of 110 synthetic users, policy boundaries, guard fixtures, and provenance panel](exhibit-final/desktop.png)
 
-*Capture: [`exhibit-final/desktop.png`](exhibit-final/desktop.png) from the static replay artifact (`exhibit-final/`, built against earlier commit `ce8af69`). Note: the screenshot's Policy Guard Fixtures box reflects `ce8af69`, where negative reporters were not guarded; in current [`src/policy.ts`](src/policy.ts) and [`tests/policy.test.ts`](tests/policy.test.ts), negative reporters are treated as malformed critical evidence and fail closed to `escalate`.*
+*Capture: [`exhibit-final/desktop.png`](exhibit-final/desktop.png) regenerated from current [`src/policy.ts`](src/policy.ts), [`src/local-agents.ts`](src/local-agents.ts), and [`src/scenarios.ts`](src/scenarios.ts) via `exhibit-final/build-replay.mjs` and `exhibit-final/browser-check.mjs` (zero external network requests). Policy Guard Fixtures now reflect the fail-closed negative-reporter guard (`90% / escalate`, approval refused). Note: the hosted exhibit URL above reflects the previously published snapshot until updated after review.*
 
 ---
 

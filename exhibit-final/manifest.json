@@ -142,8 +142,8 @@
     },
     {
       "file": "replay-data.js",
-      "bytes": 61978,
-      "sha256": "384876f97f1c7f8ad47838061da74ff8ccacf8868e99eec647edf7646b7136bd"
+      "bytes": 61911,
+      "sha256": "25213724a2932435d130470be1c18c5690e09f2c5e9ce2a139e12f862ef008de"
     },
     {
       "file": "build-replay.mjs",
@@ -157,8 +157,8 @@
     },
     {
       "file": "replay.test.mjs",
-      "bytes": 9326,
-      "sha256": "9721a7ff99da1af439ea099b243506c80d0bc3aeba26b17d59a68e3924a4a6f9"
+      "bytes": 9609,
+      "sha256": "1023cc55792ae4d274b2b6904b7e5e09d854b7a78bc96376d49d0cb1c6963111"
     },
     {
       "file": "README.md",
@@ -177,13 +177,13 @@
     },
     {
       "file": "desktop.png",
-      "bytes": 252894,
-      "sha256": "985279a60a8e799e16e86b1e2295eb522ec719527fdc17f6d7abc2b17aee2918"
+      "bytes": 252081,
+      "sha256": "292eb0aabf572f3830ecb52119378aedf5057d3f316e9aea51e63652d822df32"
     },
     {
       "file": "mobile.png",
-      "bytes": 218043,
-      "sha256": "ec943b2f0f5cd5383dacd56d1fdbf0bf28851bedc952202313643e4b99f16214"
+      "bytes": 218878,
+      "sha256": "d8ce6c9016243cc2310824e4dc7361272c130c1e7b803ea6ba1192eae085549d"
     }
   ]
 }

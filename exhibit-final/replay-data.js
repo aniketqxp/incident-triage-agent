@@ -1119,7 +1119,7 @@ window.INCIDENT_REPLAY_DATA = {
     {
       "label": "Negative reporters",
       "percent": 90,
-      "tier": "rollback",
+      "tier": "escalate",
       "evidence": [
         {
           "label": "Probe reproduced the failure",
@@ -1132,7 +1132,7 @@ window.INCIDENT_REPLAY_DATA = {
           "max": 10
         },
         {
-          "label": "Independent user reports (-5)",
+          "label": "Independent user reports (invalid)",
           "points": 0,
           "max": 10
         },
@@ -1157,18 +1157,11 @@ window.INCIDENT_REPLAY_DATA = {
           "max": 20
         }
       ],
-      "rollbackEligible": true,
-      "ineligibleReason": null,
+      "rollbackEligible": false,
+      "ineligibleReason": "Malformed critical evidence: reporter count is negative.",
       "approval": {
-        "ok": true,
-        "deploy": {
-          "version": "v42",
-          "ts": 1798585199000,
-          "author": "fixture",
-          "summary": "fixture",
-          "diff": "fixture"
-        },
-        "version": "v42"
+        "ok": false,
+        "error": "No rollback is awaiting approval."
       }
     },
     {
@@ -1534,7 +1527,7 @@ window.INCIDENT_REPLAY_DATA = {
           },
           {
             "agent": "Policy",
-            "text": "Confidence 98% (hand-weighted, not calibrated). High enough for a one-click simulated rollback of v42, pending human approval.",
+            "text": "Policy score 98/100 (hand-weighted, not calibrated). High enough for a one-click simulated rollback of v42, pending human approval.",
             "ts": 1798585206000,
             "source": "exercised"
           }
@@ -1701,7 +1694,7 @@ window.INCIDENT_REPLAY_DATA = {
           },
           {
             "agent": "Policy",
-            "text": "Confidence 100% (hand-weighted, not calibrated). High enough for a one-click simulated rollback of v42, pending human approval.",
+            "text": "Policy score 100/100 (hand-weighted, not calibrated). High enough for a one-click simulated rollback of v42, pending human approval.",
             "ts": 1798585206000,
             "source": "exercised"
           }
@@ -1866,7 +1859,7 @@ window.INCIDENT_REPLAY_DATA = {
           },
           {
             "agent": "Policy",
-            "text": "Confidence 100% (hand-weighted, not calibrated). High enough for a one-click simulated rollback of v42, pending human approval.",
+            "text": "Policy score 100/100 (hand-weighted, not calibrated). High enough for a one-click simulated rollback of v42, pending human approval.",
             "ts": 1798585206000,
             "source": "exercised"
           }
@@ -2031,7 +2024,7 @@ window.INCIDENT_REPLAY_DATA = {
           },
           {
             "agent": "Policy",
-            "text": "Confidence 61% (hand-weighted, not calibrated). Refusing one-click rollback: a human should choose between v42 and v43, or page the on-call.",
+            "text": "Policy score 61/100 (hand-weighted, not calibrated). Refusing one-click rollback: a human should choose between v42 and v43, or page the on-call.",
             "ts": 1798585206000,
             "source": "exercised"
           }
@@ -2190,7 +2183,7 @@ window.INCIDENT_REPLAY_DATA = {
           },
           {
             "agent": "Policy",
-            "text": "Confidence 26% (hand-weighted, not calibrated). Refusing rollback due to insufficient evidence: page the on-call engineer.",
+            "text": "Policy score 26/100 (hand-weighted, not calibrated). Refusing rollback due to insufficient evidence: page the on-call engineer.",
             "ts": 1798585206000,
             "source": "exercised"
           }
