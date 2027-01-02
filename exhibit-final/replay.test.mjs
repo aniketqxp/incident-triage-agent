@@ -188,9 +188,14 @@ describe('Policy guard fixtures', () => {
   it('records policy outputs and approval refusals', () => {
     const fixtures = loadReplayData().guardCases;
     assert.equal(fixtures.length, 6);
+    assert.equal(fixtures[0].tier, 'escalate');
+    assert.equal(fixtures[0].rollbackEligible, false);
+    assert.match(fixtures[0].ineligibleReason, /negative/i);
     assert.equal(fixtures[0].evidence[2].points, 0);
-    for (const fixture of fixtures.slice(1, 5)) {
+    assert.match(fixtures[0].evidence[2].label, /invalid/i);
+    for (const fixture of fixtures.slice(0, 5)) {
       assert.equal(fixture.approval.ok, false);
+      assert.equal(fixture.rollbackEligible, false);
       assert.ok(fixture.ineligibleReason);
       assert.ok(Number.isFinite(fixture.percent));
     }
