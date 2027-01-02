@@ -1,8 +1,26 @@
 {
   "manifestVersion": "1.0.0",
   "exhibit": "incident-triage-static-replay",
-  "baseCommit": "ce8af69a8e524869c98ef3e556dc8d261f134ee7",
-  "baseCommitRef": "ce8af69",
+  "baseCommit": "d136786f2274dd56e11da7f5d8f8a9dc7a541c07",
+  "baseCommitRef": "d136786",
+  "priorPolicyCommit": "f9ae4dde89545db25ba014d14ec34b0da5f74a83",
+  "sourceFiles": [
+    {
+      "file": "src/policy.ts",
+      "bytes": 12837,
+      "sha256": "cbb0933d9655988d48bd2266ac4e2afe1792c8dc3069ef1cf6c28d92039d7ce9"
+    },
+    {
+      "file": "src/local-agents.ts",
+      "bytes": 7831,
+      "sha256": "bd6c2912c670035b53df71903b52f21413d83e2bcf4cd20029054987e1567de2"
+    },
+    {
+      "file": "src/scenarios.ts",
+      "bytes": 6306,
+      "sha256": "7d158ba744400468ad5e9afb09f271ded892b77531341e1cb7782509b3e192c0"
+    }
+  ],
   "mode": "static-replay",
   "hostingReady": true,
   "previewEntry": "exhibit-final/index.html",
@@ -137,28 +155,28 @@
     },
     {
       "file": "app.js",
-      "bytes": 22204,
-      "sha256": "87851dc708970bfe574da9876c5e368ca9a5fbb0c9505bf5e5aac69246849c68"
+      "bytes": 22356,
+      "sha256": "2b57054102b3b6c0bbfc55ef1091b1c0cd77ca56d8b997fd897b49e65b24835c"
     },
     {
       "file": "replay-data.js",
-      "bytes": 61911,
-      "sha256": "25213724a2932435d130470be1c18c5690e09f2c5e9ce2a139e12f862ef008de"
+      "bytes": 62455,
+      "sha256": "54dc5bee50b7b389efe178270009df35c28916178feaa98f48051d5bdd5785d5"
     },
     {
       "file": "build-replay.mjs",
-      "bytes": 17845,
-      "sha256": "058e3385edf1a928957be38f93c2bc61ff7e8eb66041ee70797bb0ad3b789f04"
+      "bytes": 18344,
+      "sha256": "15720791fda71f310bef39a4854dea30a55d210db969c0f2b400948de2eedab8"
     },
     {
       "file": "generate-manifest.mjs",
-      "bytes": 2459,
-      "sha256": "54771f96c69f7411dc3a51b56a09bc5bed16902dd1b05ae1c3801b177def6873"
+      "bytes": 2539,
+      "sha256": "51a440e50b2a23fa244ad2e85dfc0ec4cee4c68b0cbb4aeb6d1b285a7eadaf2f"
     },
     {
       "file": "replay.test.mjs",
-      "bytes": 9609,
-      "sha256": "1023cc55792ae4d274b2b6904b7e5e09d854b7a78bc96376d49d0cb1c6963111"
+      "bytes": 11126,
+      "sha256": "c03cc8d877063ba188127dc439637871249f3d1e804e57432c315408ddb09846"
     },
     {
       "file": "README.md",
@@ -167,8 +185,8 @@
     },
     {
       "file": "RELEASE.md",
-      "bytes": 4177,
-      "sha256": "90696bcd007223f1c69537d7c9ddaca749bf939e5f587a367600c057dc1d2ea5"
+      "bytes": 4588,
+      "sha256": "370a774d7cce72aea9703a3d2ede20748ad49958c620517a4b3b9f332cb678d8"
     },
     {
       "file": "browser-check.mjs",

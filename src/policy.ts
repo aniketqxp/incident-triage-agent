@@ -272,16 +272,23 @@ export function validateApproval(
   deploys: Deploy[],
   chosen: string | null
 ): ApprovalCheck {
-  if (!incident || incident.status !== 'awaiting_approval' || incident.tier === 'escalate') {
+  if (
+    !incident ||
+    incident.status !== 'awaiting_approval' ||
+    (incident.tier !== 'rollback' && incident.tier !== 'review')
+  ) {
     return { ok: false, error: 'No rollback is awaiting approval.' };
   }
-  if (incident.confidence !== undefined && !Number.isFinite(incident.confidence)) {
+  if (
+    incident.confidence !== undefined &&
+    (!Number.isFinite(incident.confidence) || incident.confidence < 0 || incident.confidence > 1)
+  ) {
     return { ok: false, error: 'Incident confidence is invalid; rollback refused.' };
   }
   if (incident.rollback_ineligible_reason) {
     return { ok: false, error: `Rollback ineligible: ${incident.rollback_ineligible_reason}` };
   }
-  if (incident.reproduced === false) {
+  if (incident.reproduced !== true) {
     return { ok: false, error: 'Rollback ineligible: probe did not reproduce the failure.' };
   }
   const allowed =

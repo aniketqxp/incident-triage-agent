@@ -41,7 +41,9 @@ import {
 } from '../src/scenarios.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const BASE_COMMIT = 'ce8af69a8e524869c98ef3e556dc8d261f134ee7';
+const BASE_COMMIT = 'd136786f2274dd56e11da7f5d8f8a9dc7a541c07';
+const PRIOR_POLICY_COMMIT = 'f9ae4dde89545db25ba014d14ec34b0da5f74a83';
+const SOURCE_INPUTS = ['../src/policy.ts', '../src/local-agents.ts', '../src/scenarios.ts'];
 const ANCHOR_TS = Date.UTC(2026, 11, 29, 23, 0, 0); // Fixed deterministic epoch for replay reproducibility
 
 // Exact seeded PRNG from src/index.ts so user dots match the original dashboard.
@@ -414,6 +416,16 @@ function buildBoundaryCases() {
 const data = {
   schemaVersion: '1.0.0',
   generatedFromCommit: BASE_COMMIT,
+  priorPolicyCommit: PRIOR_POLICY_COMMIT,
+  sourceFiles: SOURCE_INPUTS.map((rel) => {
+    const abs = path.resolve(__dirname, rel);
+    const buf = fs.readFileSync(abs);
+    return {
+      file: rel.replace(/^\.\.\//, ''),
+      bytes: buf.length,
+      sha256: createHash('sha256').update(buf).digest('hex')
+    };
+  }),
   mode: 'static-replay',
   anchorTs: ANCHOR_TS,
   thresholds: {
