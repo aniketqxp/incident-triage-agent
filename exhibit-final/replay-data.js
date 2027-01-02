@@ -7,8 +7,8 @@ window.INCIDENT_REPLAY_DATA = {
   "sourceFiles": [
     {
       "file": "src/policy.ts",
-      "bytes": 12837,
-      "sha256": "cbb0933d9655988d48bd2266ac4e2afe1792c8dc3069ef1cf6c28d92039d7ce9"
+      "bytes": 15724,
+      "sha256": "49c1c97835de69de591fcc378e7aff8604080e5726fc33a6b2d00c852fb39b51"
     },
     {
       "file": "src/local-agents.ts",
