@@ -7,8 +7,8 @@
   "sourceFiles": [
     {
       "file": "src/policy.ts",
-      "bytes": 12837,
-      "sha256": "cbb0933d9655988d48bd2266ac4e2afe1792c8dc3069ef1cf6c28d92039d7ce9"
+      "bytes": 15724,
+      "sha256": "49c1c97835de69de591fcc378e7aff8604080e5726fc33a6b2d00c852fb39b51"
     },
     {
       "file": "src/local-agents.ts",
@@ -162,7 +162,7 @@
     {
       "file": "replay-data.js",
       "bytes": 62455,
-      "sha256": "54dc5bee50b7b389efe178270009df35c28916178feaa98f48051d5bdd5785d5"
+      "sha256": "0b783220add24b37488f3d39d6235af352a40a3cbad01cd4480942dcbdcbe1ae"
     },
     {
       "file": "build-replay.mjs",

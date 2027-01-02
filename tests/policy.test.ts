@@ -613,3 +613,156 @@ describe('validateApproval fail-closed guards for missing or invalid fields', ()
     assert.equal(validateApproval(makeIncident({ confidence: undefined }), [suspect], 'v43').ok, true);
   });
 });
+
+describe('Runtime evidence domain guards (reporters, reviewer ratings, reproduced, detectSignature)', () => {
+  const suspect = makeDeploy('v43', 1, 'priya', 'Payments routing', 'pay-gw-pool-c');
+  const base = {
+    reproduced: true,
+    signature: { route: '/checkout' },
+    reporters: 8,
+    firstFailureTs: NOW,
+    suspect,
+    codeNamed: ['v43'],
+    own: 2,
+    rival: 0
+  };
+
+  it('rejects fractional, unsafe, and non-numeric reporter counts', () => {
+    for (const reporters of [0.5, 4.5, 7.9, Number.MAX_SAFE_INTEGER + 1, '8' as unknown as number]) {
+      const res = scoreEvidence({ ...base, reporters });
+      assert.equal(res.tier, 'escalate', `Expected escalate for reporters=${String(reporters)}`);
+      assert.equal(res.rollbackEligible, false);
+      assert.match(res.ineligibleReason ?? '', /reporter count/i);
+      const repRow = res.evidence.find((e) => e.label.includes('Independent user reports'))!;
+      assert.equal(repRow.points, 0);
+      assert.match(repRow.label, /invalid/i);
+      const inc = makeIncident({
+        tier: res.tier,
+        confidence: res.confidence,
+        rollback_ineligible_reason: res.ineligibleReason
+      });
+      assert.equal(validateApproval(inc, [suspect], 'v43').ok, false);
+    }
+  });
+
+  it('rejects invalid own/rival reviewer ratings and never awards comparison points', () => {
+    for (const own of [-2, 3, 1.5, Number.NaN, Number.POSITIVE_INFINITY, '2' as unknown as number]) {
+      const res = scoreEvidence({ ...base, own, rival: 0 });
+      assert.equal(res.tier, 'escalate', `Expected escalate for own=${String(own)}`);
+      assert.equal(res.rollbackEligible, false);
+      assert.match(res.ineligibleReason ?? '', /reviewer rating \(own\)/i);
+      const ownRow = res.evidence[5];
+      const compRow = res.evidence[6];
+      assert.equal(ownRow.points, 0);
+      assert.match(ownRow.label, /invalid/i);
+      assert.equal(compRow.points, 0);
+      assert.match(compRow.label, /invalid/i);
+      const inc = makeIncident({
+        tier: res.tier,
+        confidence: res.confidence,
+        rollback_ineligible_reason: res.ineligibleReason
+      });
+      assert.equal(validateApproval(inc, [suspect], 'v43').ok, false);
+    }
+
+    for (const rival of [-1, -5, 3, 0.5, Number.NaN, Number.POSITIVE_INFINITY, '0' as unknown as number]) {
+      // Previously own=2, rival=-1 or rival=-5 awarded 8 comparison points via own > rival.
+      const res = scoreEvidence({ ...base, own: 2, rival });
+      assert.equal(res.tier, 'escalate', `Expected escalate for rival=${String(rival)}`);
+      assert.equal(res.rollbackEligible, false);
+      assert.match(res.ineligibleReason ?? '', /rival reviewer rating/i);
+      const compRow = res.evidence[6];
+      assert.equal(compRow.points, 0);
+      assert.match(compRow.label, /invalid/i);
+      const inc = makeIncident({
+        tier: res.tier,
+        confidence: res.confidence,
+        rollback_ineligible_reason: res.ineligibleReason
+      });
+      assert.equal(validateApproval(inc, [suspect], 'v43').ok, false);
+    }
+  });
+
+  it('rejects non-boolean reproduced values without awarding probe points', () => {
+    for (const reproduced of ['true', 'false', 1, 0, {}, null, undefined] as unknown as boolean[]) {
+      const res = scoreEvidence({ ...base, reproduced });
+      assert.equal(res.tier, 'escalate', `Expected escalate for reproduced=${String(reproduced)}`);
+      assert.equal(res.rollbackEligible, false);
+      assert.match(res.ineligibleReason ?? '', /reproduction flag must be a boolean/i);
+      assert.equal(res.evidence[0].points, 0);
+      assert.match(res.evidence[0].label, /invalid/i);
+      const inc = makeIncident({
+        reproduced,
+        tier: res.tier,
+        confidence: res.confidence,
+        rollback_ineligible_reason: res.ineligibleReason
+      });
+      assert.equal(validateApproval(inc, [suspect], 'v43').ok, false);
+    }
+  });
+
+  it('detectSignature finds dominant values regardless of row ordering', () => {
+    const unsorted: Breakdown = {
+      windowSeconds: 60,
+      totalVisits: 120,
+      totalFailures: 14,
+      reporters: 10,
+      firstFailureTs: NOW,
+      byCity: [
+        { value: 'London', visits: 100, failures: 0 },
+        { value: 'Toronto', visits: 20, failures: 14 }
+      ],
+      byBrowser: [
+        { value: 'Chrome', visits: 60, failures: 7 },
+        { value: 'Safari', visits: 60, failures: 7 }
+      ],
+      byRoute: [
+        { value: '/home', visits: 90, failures: 0 },
+        { value: '/checkout', visits: 30, failures: 14 }
+      ],
+      errors: [{ error: '502 Bad Gateway', count: 14 }]
+    };
+    assert.deepEqual(detectSignature(unsorted), { city: 'Toronto', route: '/checkout' });
+  });
+
+  it('detectSignature fails closed on contradictory or malformed breakdown counts', () => {
+    const valid: Breakdown = {
+      windowSeconds: 60,
+      totalVisits: 120,
+      totalFailures: 14,
+      reporters: 10,
+      firstFailureTs: NOW,
+      byCity: [
+        { value: 'Toronto', visits: 20, failures: 14 },
+        { value: 'London', visits: 100, failures: 0 }
+      ],
+      byBrowser: [
+        { value: 'Chrome', visits: 60, failures: 7 },
+        { value: 'Safari', visits: 60, failures: 7 }
+      ],
+      byRoute: [
+        { value: '/checkout', visits: 30, failures: 14 },
+        { value: '/home', visits: 90, failures: 0 }
+      ],
+      errors: [{ error: '502 Bad Gateway', count: 14 }]
+    };
+
+    const badCases: Array<[string, Breakdown]> = [
+      ['totalFailures > totalVisits', { ...valid, totalVisits: 10, totalFailures: 14 }],
+      ['fractional totalFailures', { ...valid, totalFailures: 14.5 }],
+      ['NaN totalVisits', { ...valid, totalVisits: Number.NaN }],
+      ['row failures > row visits', { ...valid, byCity: [{ value: 'Toronto', visits: 10, failures: 14 }, { value: 'London', visits: 110, failures: 0 }] }],
+      ['negative row failures', { ...valid, byBrowser: [{ value: 'Chrome', visits: 60, failures: -1 }, { value: 'Safari', visits: 60, failures: 14 }] }],
+      ['fractional row visits', { ...valid, byRoute: [{ value: '/checkout', visits: 30.5, failures: 14 }, { value: '/home', visits: 89, failures: 0 }] }],
+      ['duplicate dimension values', { ...valid, byCity: [{ value: 'Toronto', visits: 10, failures: 7 }, { value: 'Toronto', visits: 10, failures: 7 }] }],
+      ['sum of failures > totalFailures', { ...valid, byCity: [{ value: 'Toronto', visits: 20, failures: 14 }, { value: 'London', visits: 100, failures: 1 }] }],
+      ['sum of visits > totalVisits', { ...valid, byCity: [{ value: 'Toronto', visits: 21, failures: 14 }, { value: 'London', visits: 100, failures: 0 }] }],
+      ['empty dimension value', { ...valid, byCity: [{ value: '', visits: 20, failures: 14 }, { value: 'London', visits: 100, failures: 0 }] }],
+      ['non-array table', { ...valid, byBrowser: null as unknown as Breakdown['byBrowser'] }]
+    ];
+
+    for (const [label, b] of badCases) {
+      assert.deepEqual(detectSignature(b), {}, `Expected fail-closed empty signature for: ${label}`);
+    }
+  });
+});

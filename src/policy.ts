@@ -69,20 +69,74 @@ export function describeSignature(signature: Signature): string {
   return parts.join(', ');
 }
 
+function selectDominantCount(
+  rows: Count[],
+  totalVisits: number,
+  totalFailures: number
+): Count | null | 'invalid' {
+  if (!Array.isArray(rows)) return 'invalid';
+  const seen = new Set<string>();
+  let sumVisits = 0;
+  let sumFailures = 0;
+  let top: Count | null = null;
+
+  for (const row of rows) {
+    if (
+      !row ||
+      typeof row.value !== 'string' ||
+      row.value.length === 0 ||
+      !Number.isSafeInteger(row.visits) ||
+      !Number.isSafeInteger(row.failures) ||
+      row.visits < 0 ||
+      row.failures < 0 ||
+      row.failures > row.visits ||
+      seen.has(row.value)
+    ) {
+      return 'invalid';
+    }
+    seen.add(row.value);
+    sumVisits += row.visits;
+    sumFailures += row.failures;
+    if (sumVisits > totalVisits || sumFailures > totalFailures) {
+      return 'invalid';
+    }
+    if (!top || row.failures > top.failures) {
+      top = row;
+    }
+  }
+
+  return top;
+}
+
 /**
  * A dimension joins the incident signature when one value owns >=75% of failures
  * AND fails at >=2x its share of traffic.
  */
 export function detectSignature(b: Breakdown): Signature {
   const signature: Signature = {};
-  if (b.totalFailures <= 0 || b.totalVisits <= 0) return signature;
+  if (
+    !b ||
+    !Number.isSafeInteger(b.totalVisits) ||
+    !Number.isSafeInteger(b.totalFailures) ||
+    b.totalFailures <= 0 ||
+    b.totalVisits <= 0 ||
+    b.totalFailures > b.totalVisits
+  ) {
+    return signature;
+  }
   const tables: Record<Dimension, Count[]> = {
     city: b.byCity,
     browser: b.byBrowser,
     route: b.byRoute
   };
+  const tops: Partial<Record<Dimension, Count | null>> = {};
   for (const dimension of DIMENSIONS) {
-    const top = tables[dimension][0];
+    const top = selectDominantCount(tables[dimension], b.totalVisits, b.totalFailures);
+    if (top === 'invalid') return {};
+    tops[dimension] = top;
+  }
+  for (const dimension of DIMENSIONS) {
+    const top = tops[dimension];
     if (!top) continue;
     const share = top.failures / b.totalFailures;
     const trafficShare = top.visits / b.totalVisits;
@@ -157,6 +211,12 @@ function rollbackIneligibilityReason(
       reason: 'Malformed critical evidence: reporter count is negative.'
     };
   }
+  if (!Number.isSafeInteger(input.reporters)) {
+    return {
+      malformed: true,
+      reason: 'Malformed critical evidence: reporter count must be a non-negative integer.'
+    };
+  }
   if (!Number.isFinite(input.firstFailureTs)) {
     return {
       malformed: true,
@@ -167,6 +227,24 @@ function rollbackIneligibilityReason(
     return {
       malformed: true,
       reason: 'Malformed critical evidence: suspect deploy timestamp is not finite.'
+    };
+  }
+  if (!Number.isInteger(input.own) || input.own < -1 || input.own > 2) {
+    return {
+      malformed: true,
+      reason: 'Malformed critical evidence: reviewer rating (own) must be an integer in -1..2.'
+    };
+  }
+  if (!Number.isInteger(input.rival) || input.rival < 0 || input.rival > 2) {
+    return {
+      malformed: true,
+      reason: 'Malformed critical evidence: rival reviewer rating must be an integer in 0..2.'
+    };
+  }
+  if (typeof input.reproduced !== 'boolean') {
+    return {
+      malformed: true,
+      reason: 'Malformed critical evidence: reproduction flag must be a boolean.'
     };
   }
   if (!input.reproduced) {
@@ -187,16 +265,25 @@ export function scoreEvidence(input: ScoreInput): ScoreResult {
   const isolated = Object.keys(signature).length > 0;
   const recent =
     !!suspect &&
+    Number.isFinite(firstFailureTs) &&
+    Number.isFinite(suspect.ts) &&
     suspect.ts >= firstFailureTs - RECENT_DEPLOY_MS &&
     suspect.ts <= firstFailureTs + 5000;
   const codeOnly = !!suspect && codeNamed.length === 1 && codeNamed[0] === suspect.version;
   const codeAmong = !!suspect && codeNamed.includes(suspect.version);
 
-  const validReporters = Number.isFinite(reporters) && reporters >= 0;
+  const validReproduced = typeof reproduced === 'boolean';
+  const validReporters = Number.isSafeInteger(reporters) && reporters >= 0;
   const safeReporters = validReporters ? Math.min(1, reporters / 8) : 0;
+  const validOwn = Number.isInteger(own) && own >= -1 && own <= 2;
+  const validRival = Number.isInteger(rival) && rival >= 0 && rival <= 2;
 
   const evidence: Evidence[] = [
-    { label: 'Probe reproduced the failure', points: reproduced ? 10 : 0, max: 10 },
+    {
+      label: validReproduced ? 'Probe reproduced the failure' : 'Probe reproduced the failure (invalid)',
+      points: validReproduced && reproduced ? 10 : 0,
+      max: 10
+    },
     { label: 'Failure isolated to a route, city or browser', points: isolated ? 10 : 0, max: 10 },
     {
       label: `Independent user reports (${validReporters ? reporters : 'invalid'})`,
@@ -214,21 +301,31 @@ export function scoreEvidence(input: ScoreInput): ScoreResult {
       max: 20
     },
     {
-      label:
-        own < 0
+      label: !validOwn
+        ? 'Reviewer agent: suspect rating invalid'
+        : own < 0
           ? 'Reviewer agent: nothing to review'
-          : `Reviewer agent: suspect's diff explains the failure (${['no', 'partly', 'yes'][own] ?? 'no'})`,
-      points: own === 2 ? 15 : own === 1 ? 8 : 0,
+          : `Reviewer agent: suspect's diff explains the failure (${['no', 'partly', 'yes'][own]})`,
+      points: validOwn && own === 2 ? 15 : validOwn && own === 1 ? 8 : 0,
       max: 15
     },
     {
       label:
-        own < 0
-          ? 'Reviewer agent: no suspect to compare'
+        !validOwn || !validRival
+          ? 'Reviewer agent: comparison invalid'
+          : own < 0
+            ? 'Reviewer agent: no suspect to compare'
+            : rival === 0
+              ? 'Reviewer agent: no other recent deploy could explain it'
+              : 'Reviewer agent: another recent deploy could also explain it',
+      points:
+        !validOwn || !validRival || own < 1
+          ? 0
           : rival === 0
-            ? 'Reviewer agent: no other recent deploy could explain it'
-            : 'Reviewer agent: another recent deploy could also explain it',
-      points: own < 1 ? 0 : rival === 0 ? 20 : own > rival ? 8 : 0,
+            ? 20
+            : own > rival
+              ? 8
+              : 0,
       max: 20
     }
   ];
